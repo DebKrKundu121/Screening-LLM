@@ -61,7 +61,18 @@ This Fully Automated Screening Interview & Performance Evaluation System offers 
    - Place a CV of your choice within the data/cvs folder. Ensure that it contains the word "active" within the filename, and that only one CV within the folder contains "active" in the filename.
 
 
-6. **Run the Main Script (or other scripts):**
+6. **Add your API keys**
+   - Create a file called `.env` in the project folder with these keys:
+     ```
+     ANTHROPIC_API_KEY=...
+     HUME_API_KEY=...
+     LANGCHAIN_API_KEY=...
+     ```
+   - Claude is the only LLM provider. Speech-to-text (Whisper), text-to-speech (Kokoro) and the search embeddings run on your own computer and need no key. Their model files are downloaded on the first run (about 350 MB for the voice).
+   - To use a different Claude model, change `CLAUDE_MODEL` in `src/utils/anthropicwrapper.py`.
+
+
+7. **Run the Main Script (or other scripts):**
    - You can now run your main script or other scripts in your project. For example:
      ```bash
      python main.py  # Replace 'main.py' with the actual name of your script

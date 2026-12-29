@@ -2,6 +2,10 @@ import os
 from anthropic import Client
 from dotenv import load_dotenv, find_dotenv
 import fitz
+
+# The Claude model used everywhere in the project. Change it here to switch.
+CLAUDE_MODEL = "claude-opus-5-6"
+
 class ClaudeChat():
     """Base class for interacting with Claude AI model."""
     def __init__(self, model, systemprompt):
@@ -21,8 +25,8 @@ class ClaudeChat():
             self.client = Client()
             self.model = model
             self.systemprompt = systemprompt
-            self.max_tokens = 1024
-            self.temperature = 0.5
+            self.max_tokens = 16000  # includes Claude's thinking, not only the reply
+            self.effort = "medium"
         except Exception as e:
             print(f"Error initializing ClaudeChat: {str(e)}")
             raise
@@ -48,24 +52,30 @@ class ClaudeChat():
                 ]
             else:
                 formatted_message = message
-            response = self.client.messages.create(
+            response = self.client.beta.messages.create(
                 model=self.model,
                 max_tokens=self.max_tokens,
-                temperature=self.temperature,
+                output_config={"effort": self.effort},
                 system=self.systemprompt,
-                messages=formatted_message
+                messages=formatted_message,
+                # If a safety check declines the request, let another Claude model try it.
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default"
             )
+            if response.stop_reason == "refusal":
+                raise RuntimeError("Claude declined to answer this request.")
 
-            content = ''.join(block.text for block in response.content)
+            # The response also holds thinking blocks, which have no reply text.
+            content = ''.join(block.text for block in response.content if block.type == "text")
 
             return content
         except Exception as e:
             print(f"Error in chat: {str(e)}")
             return None
     
-    def set_model_temperature(self, temperature):
-        """Set the temperature for the model."""
-        self.temperature = temperature
+    def set_effort(self, effort):
+        """Set how much the model thinks: "low" is fastest, then "medium" and "high"."""
+        self.effort = effort
 
     def set_max_tokens(self, max_tokens):
         """Set the maximum number of tokens for the model response."""

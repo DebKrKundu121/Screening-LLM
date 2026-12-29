@@ -9,7 +9,6 @@ def main():
     load_dotenv(find_dotenv())
     # List of required environment variables
     required_vars = [
-        "OPENAI_API_KEY",
         "ANTHROPIC_API_KEY",
         "HUME_API_KEY",
         "LANGCHAIN_API_KEY"

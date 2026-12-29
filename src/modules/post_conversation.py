@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 from joblib import load
 from pprint import pprint
-from ..utils.anthropicwrapper import ClaudeChat, ClaudeChatAssess
+from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChat, ClaudeChatAssess
 from ..utils.humewrapper import HumeSentimentAnalyzer
 from ..modules import ConversationVerifier
 import time
@@ -39,7 +39,7 @@ class PostConversationProcessor:
             Your job is to provide a concise detailed one sentence breakdown of how the individual was feeling for the particular scores provided. You must be highly objective as your job is to discern whether or not a candidate was exhibiting traits which would or would not be fitting for a successful interview. 
             Model your answer beginning with something along the lines of "For this particular response, the candidate..."""
             
-            self.sentiment_summariser = ClaudeChat("claude-3-5-sonnet-20240620", sentiment_system_prompt)
+            self.sentiment_summariser = ClaudeChat(CLAUDE_MODEL, sentiment_system_prompt)
 
             evaluation_system_prompt = f"""You are a highly skilled interviewer currently tasked with reviewing a phone screening interview candidate to decide whether they are to pass on to the next stage of the interview process. There is a high volume of candidates and as such {self.pass_rate}% of candidates should be allowed to pass.
             You will be provided with the following information to aid your decision:
@@ -55,7 +55,7 @@ class PostConversationProcessor:
             if cv_path is None:
                 raise FileNotFoundError("No active CV file found in the 'data/cvs' directory.")
             cv_path = os.path.join("data/cvs", cv_path)
-            self.candidate_evaluator = ClaudeChatAssess("claude-3-5-sonnet-20240620", evaluation_system_prompt, cv_path)
+            self.candidate_evaluator = ClaudeChatAssess(CLAUDE_MODEL, evaluation_system_prompt, cv_path)
         except Exception as e:
             print(f"An error occurred during model setup: {e}")
             raise

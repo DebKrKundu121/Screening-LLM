@@ -1,12 +1,13 @@
 import os
 from dotenv import load_dotenv
 import fitz
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from operator import itemgetter
+from src.utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChat
+from src.utils.local_embeddings import LocalEmbeddings
 from src.utils.webscraper import WebScraper
 from langchain_core.runnables import RunnablePassthrough
 
@@ -33,11 +34,10 @@ def process_qa_pair(chat_log):
         # Load the .env file
         load_dotenv(dotenv_path)
 
-        # Set up OpenAI API
+        # Set up LangSmith tracing
         os.environ['LANGCHAIN_TRACING_V2'] = 'true'
         os.environ['LANGCHAIN_ENDPOINT'] = 'https://api.smith.langchain.com'
         os.environ['LANGCHAIN_API_KEY'] = os.getenv("LANGCHAIN_API_KEY")
-        os.environ['OPENAI_API_KEY'] = os.getenv("OPENAI_API_KEY")
 
 
         # Decomposition template
@@ -46,15 +46,22 @@ def process_qa_pair(chat_log):
         you will break down the answer into a set of sub-problems / sub-queries that can be used as a search string in google to find the relevant information. \n
         Here is the original question: {question}
         Generate multiple search queries related to: {answer} \n
-        Output (2 queries):"""
+        Output exactly 2 queries, one per line, with no numbering and no other text:"""
         prompt_decomposition = ChatPromptTemplate.from_template(template)
 
         # LLM setup
-        llm = ChatOpenAI(temperature=0.2)
+        claude = ClaudeChat(CLAUDE_MODEL, "You help check how accurate a candidate's interview answers are.")
+
+        def llm(prompt):
+            reply = claude.chat(prompt.to_messages()[0].content)
+            if reply is None:
+                raise RuntimeError("Claude did not return a reply.")
+            return reply
+
         documents = []
 
         # Generate queries and scrape data
-        generate_queries_decomposition = (prompt_decomposition | llm | StrOutputParser() | (lambda x: x.split("\n")))
+        generate_queries_decomposition = (prompt_decomposition | llm | StrOutputParser() | (lambda x: [line.strip() for line in x.splitlines() if line.strip()]))
         print(f"attempting to generate searc queries from answers")
         for qa_pair in chat_log:
             question = qa_pair['interviewer']
@@ -66,9 +73,10 @@ def process_qa_pair(chat_log):
                 scraper = WebScraper(query, 4)
                 documents.extend(scraper.get_scraped_data())
         # Process and store documents
-        text_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
-            chunk_size=300, 
-            chunk_overlap=50
+        # Sizes are in characters. The local embedding model only reads about the first 256 tokens of a chunk.
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=1000,
+            chunk_overlap=200
         )
         try:
             splits = text_splitter.split_documents(documents)
@@ -77,7 +85,7 @@ def process_qa_pair(chat_log):
                 retriever = lambda x: []  # Empty retriever function
             else:
                 print("documents added to retriever")
-                vectorstore = Chroma.from_documents(documents=splits, embedding=OpenAIEmbeddings())
+                vectorstore = Chroma.from_documents(documents=splits, embedding=LocalEmbeddings())
                 retriever = vectorstore.as_retriever()
         except Exception as e:
             print(f"Error during document splitting or Chroma setup: {str(e)}")
@@ -119,7 +127,6 @@ def process_qa_pair(chat_log):
 
         def format_qa_pair(question, answer, feedback):
             return f"Question: {question}\nAnswer: {answer}\nFeedback: {feedback}\n\n".strip()
-        llm = ChatOpenAI(model_name="gpt-4o-mini", temperature=0)
         q_a_pairs = ""
         if not documents:
                 print("No documents retrieved from webscrapping \n")
