@@ -3,10 +3,10 @@ import numpy as np
 import scipy.io.wavfile as wav
 import whisper
 from joblib import load, dump
-from ..utils.anthropicwrapper import ClaudeChatCV
-from dotenv import load_dotenv, find_dotenv
+from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChatCV
+from ..utils.env import load_api_keys
+from ..utils.local_tts import LocalTTS, SAMPLE_RATE
 import os
-from openai import OpenAI
 import pyaudio
 import threading
 import tkinter as tk
@@ -23,7 +23,7 @@ class InterviewBot:
     """
     def __init__(self):
         """Initialize the InterviewBot with default settings and models."""
-        load_dotenv(os.path.join(os.path.dirname(os.getcwd()), ".env"))
+        load_api_keys()
 
         # Settings
         self.FS = 44100
@@ -126,15 +126,15 @@ class InterviewBot:
         For this specific run, keep the interview to a maximum of 3 questions. Please end the interview with the phrase 'Thank you for your time'.
         """
         try:
-            chat_model_name = "claude-3-5-sonnet-20240620"
             cv_path = next((f for f in os.listdir("data/cvs") if "active" in f), None)
             if cv_path is None:
                 raise FileNotFoundError("No active CV file found in the 'data/cvs' directory.")
             cv_path = os.path.join("data/cvs", cv_path)
             print(f"cv_path = {cv_path}")
-            self.chat_model = ClaudeChatCV(chat_model_name, self.system_prompt, cv_path)
+            self.chat_model = ClaudeChatCV(CLAUDE_MODEL, self.system_prompt, cv_path)
+            self.chat_model.set_effort("low")  # keeps the pause before each question short
             self.stt_model = whisper.load_model("medium", device="cuda")
-            self.tts_client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+            self.tts_model = LocalTTS()
         except Exception as e:
             print(f"Error setting up models: {str(e)}")
             raise
@@ -149,16 +149,9 @@ class InterviewBot:
                 p = pyaudio.PyAudio()
                 stream = p.open(format=8,
                                 channels=1,
-                                rate=round(24_005 * self.SPEAKING_SPEED),
+                                rate=SAMPLE_RATE,
                                 output=True)
-                with self.tts_client.audio.speech.with_streaming_response.create(
-                    model="tts-1",
-                    voice="nova",
-                    input=input_string,
-                    response_format="pcm"
-                ) as response:
-                    for chunk in response.iter_bytes(1024):
-                        stream.write(chunk)
+                stream.write(self.tts_model.synthesize(input_string, self.SPEAKING_SPEED))
             except Exception as e:
                 print(f"Error in TTS streaming: {str(e)}")
                 raise

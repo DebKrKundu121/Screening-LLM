@@ -2,7 +2,7 @@ import requests
 from bs4 import BeautifulSoup
 import os
 from urllib.parse import urlparse
-from langchain.document_loaders import WebBaseLoader
+from langchain_community.document_loaders import WebBaseLoader
 import bs4
 
 class WebScraper:

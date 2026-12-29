@@ -61,7 +61,15 @@ This Fully Automated Screening Interview & Performance Evaluation System offers 
    - Place a CV of your choice within the data/cvs folder. Ensure that it contains the word "active" within the filename, and that only one CV within the folder contains "active" in the filename.
 
 
-6. **Run the Main Script (or other scripts):**
+6. **Add your API keys**
+   - Copy `.env.example`, name the copy `.env`, and add your keys to it. Keep it in the project folder, next to `main.py`.
+   - `LANGSMITH_API_KEY` is optional. LangSmith records the accuracy check so you can look at it later. Leave it empty to turn LangSmith off.
+   - Never commit `.env`. Git already ignores it.
+   - Claude is the only LLM provider, and it is called through LangChain. Speech-to-text (Whisper), text-to-speech (Kokoro) and the search embeddings run on your own computer and need no key. Their model files are downloaded on the first run (about 350 MB for the voice).
+   - To use a different Claude model, change `CLAUDE_MODEL` in `src/utils/anthropicwrapper.py`.
+
+
+7. **Run the Main Script (or other scripts):**
    - You can now run your main script or other scripts in your project. For example:
      ```bash
      python main.py  # Replace 'main.py' with the actual name of your script

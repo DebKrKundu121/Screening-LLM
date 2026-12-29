@@ -1,12 +1,13 @@
 import os
-from dotenv import load_dotenv
 import fitz
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_community.vectorstores import Chroma
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.tracers import LangChainTracer
 from operator import itemgetter
+from src.utils.anthropicwrapper import create_claude, read_reply
+from src.utils.env import load_api_keys
+from src.utils.local_embeddings import LocalEmbeddings
 from src.utils.webscraper import WebScraper
 from langchain_core.runnables import RunnablePassthrough
 
@@ -26,19 +27,10 @@ def process_qa_pair(chat_log):
         Exception: For any other errors during processing.
     """
     try:
-        # Get the path to the immediate parent folder of the current working directory
-        parent_folder_path = os.path.dirname(os.getcwd())
-        # Construct the path to the .env file in the parent folder
-        dotenv_path = os.path.join(parent_folder_path, ".env")
-        # Load the .env file
-        load_dotenv(dotenv_path)
+        load_api_keys()
 
-        # Set up OpenAI API
-        os.environ['LANGCHAIN_TRACING_V2'] = 'true'
-        os.environ['LANGCHAIN_ENDPOINT'] = 'https://api.smith.langchain.com'
-        os.environ['LANGCHAIN_API_KEY'] = os.getenv("LANGCHAIN_API_KEY")
-        os.environ['OPENAI_API_KEY'] = os.getenv("OPENAI_API_KEY")
-
+        # Send traces of this step to LangSmith, if .env has a key for it. The other Claude calls are not traced.
+        tracing = {"callbacks": [LangChainTracer()]} if os.getenv("LANGSMITH_API_KEY") else {}
 
         # Decomposition template
         template = """You are a helpful assistant that generates multiple sub-queries related to an answer by an interview candidate. \n
@@ -46,29 +38,31 @@ def process_qa_pair(chat_log):
         you will break down the answer into a set of sub-problems / sub-queries that can be used as a search string in google to find the relevant information. \n
         Here is the original question: {question}
         Generate multiple search queries related to: {answer} \n
-        Output (2 queries):"""
+        Output exactly 2 queries, one per line, with no numbering and no other text:"""
         prompt_decomposition = ChatPromptTemplate.from_template(template)
 
         # LLM setup
-        llm = ChatOpenAI(temperature=0.2)
+        llm = create_claude()
+
         documents = []
 
         # Generate queries and scrape data
-        generate_queries_decomposition = (prompt_decomposition | llm | StrOutputParser() | (lambda x: x.split("\n")))
+        generate_queries_decomposition = (prompt_decomposition | llm | read_reply | (lambda x: [line.strip() for line in x.splitlines() if line.strip()]))
         print(f"attempting to generate searc queries from answers")
         for qa_pair in chat_log:
             question = qa_pair['interviewer']
             answer = qa_pair['candidate']
-            queries = generate_queries_decomposition.invoke({"question": question, "answer": answer})
+            queries = generate_queries_decomposition.invoke({"question": question, "answer": answer}, config=tracing)
             print(f"search queries generated for answer to question: {question}\n")
             print(f"queries are: {str(queries)}\n\n")
             for query in queries:
                 scraper = WebScraper(query, 4)
                 documents.extend(scraper.get_scraped_data())
         # Process and store documents
-        text_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
-            chunk_size=300, 
-            chunk_overlap=50
+        # Sizes are in characters. The local embedding model only reads about the first 256 tokens of a chunk.
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=1000,
+            chunk_overlap=200
         )
         try:
             splits = text_splitter.split_documents(documents)
@@ -77,7 +71,7 @@ def process_qa_pair(chat_log):
                 retriever = lambda x: []  # Empty retriever function
             else:
                 print("documents added to retriever")
-                vectorstore = Chroma.from_documents(documents=splits, embedding=OpenAIEmbeddings())
+                vectorstore = Chroma.from_documents(documents=splits, embedding=LocalEmbeddings())
                 retriever = vectorstore.as_retriever()
         except Exception as e:
             print(f"Error during document splitting or Chroma setup: {str(e)}")
@@ -119,7 +113,6 @@ def process_qa_pair(chat_log):
 
         def format_qa_pair(question, answer, feedback):
             return f"Question: {question}\nAnswer: {answer}\nFeedback: {feedback}\n\n".strip()
-        llm = ChatOpenAI(model_name="gpt-4o-mini", temperature=0)
         q_a_pairs = ""
         if not documents:
                 print("No documents retrieved from webscrapping \n")
@@ -130,7 +123,7 @@ def process_qa_pair(chat_log):
                 "q_a_pairs": itemgetter("q_a_pairs")} 
                 | accuracy_prompt
                 | llm
-                | StrOutputParser()
+                | read_reply
             )
         else:
             rag_chain = (
@@ -140,13 +133,13 @@ def process_qa_pair(chat_log):
                 "q_a_pairs": itemgetter("q_a_pairs")} 
                 | accuracy_prompt
                 | llm
-                | StrOutputParser()
+                | read_reply
             )
 
         for chat in chat_log:
             question = chat['interviewer']
             answer = chat['candidate']
-            feedback = rag_chain.invoke({"answer": answer, "question": question, "q_a_pairs": q_a_pairs})
+            feedback = rag_chain.invoke({"answer": answer, "question": question, "q_a_pairs": q_a_pairs}, config=tracing)
             chat['feedback'] = feedback
             q_a_pair = format_qa_pair(question, answer, feedback)
             q_a_pairs += "\n---\n" + q_a_pair

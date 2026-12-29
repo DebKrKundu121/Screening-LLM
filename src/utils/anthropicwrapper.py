@@ -1,7 +1,49 @@
-import os
-from anthropic import Client
-from dotenv import load_dotenv, find_dotenv
 import fitz
+from langchain_anthropic import ChatAnthropic
+
+from .env import load_api_keys
+
+# The Claude model used everywhere in the project. Change it here to switch.
+CLAUDE_MODEL = "claude-opus-5-6"
+
+def create_claude(model=CLAUDE_MODEL, effort="medium", max_tokens=16000):
+    """
+    Create the LangChain model that sends requests to Claude.
+
+    Args:
+        model (str): The name of the Claude model to use.
+        effort (str): How much the model thinks: "low" is fastest, then "medium" and "high".
+        max_tokens (int): The most tokens one response may use, including Claude's thinking.
+
+    Returns:
+        ChatAnthropic: A LangChain chat model, which can be used in a chain.
+    """
+    return ChatAnthropic(
+        model=model,
+        effort=effort,
+        max_tokens=max_tokens,
+        # If a safety check declines the request, let another Claude model try it.
+        betas=["server-side-fallback-2026-07-01"],
+        model_kwargs={"fallbacks": "default"}
+    )
+
+def read_reply(message):
+    """
+    Get the reply text from Claude's response.
+
+    Args:
+        message (AIMessage): The response from the LangChain model.
+
+    Returns:
+        str: The reply, without Claude's thinking.
+
+    Raises:
+        RuntimeError: If Claude declined to answer.
+    """
+    if message.response_metadata.get("stop_reason") == "refusal":
+        raise RuntimeError("Claude declined to answer this request.")
+    return str(message.text)
+
 class ClaudeChat():
     """Base class for interacting with Claude AI model."""
     def __init__(self, model, systemprompt):
@@ -13,16 +55,12 @@ class ClaudeChat():
             systemprompt (str): The system prompt to set the context for the AI.
         """
         try:
-            load_dotenv(find_dotenv())
+            load_api_keys()
 
-            if os.getenv('ANTHROPIC_API_KEY') is None:
-                os.environ["ANTHROPIC_API_KEY"] = input("Please enter your API key: ")
-
-            self.client = Client()
             self.model = model
             self.systemprompt = systemprompt
-            self.max_tokens = 1024
-            self.temperature = 0.5
+            self.max_tokens = 16000  # includes Claude's thinking, not only the reply
+            self.effort = "medium"
         except Exception as e:
             print(f"Error initializing ClaudeChat: {str(e)}")
             raise
@@ -48,24 +86,17 @@ class ClaudeChat():
                 ]
             else:
                 formatted_message = message
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=self.max_tokens,
-                temperature=self.temperature,
-                system=self.systemprompt,
-                messages=formatted_message
-            )
+            claude = create_claude(self.model, self.effort, self.max_tokens)
+            response = claude.invoke([{"role": "system", "content": self.systemprompt}] + formatted_message)
 
-            content = ''.join(block.text for block in response.content)
-
-            return content
+            return read_reply(response)
         except Exception as e:
             print(f"Error in chat: {str(e)}")
             return None
     
-    def set_model_temperature(self, temperature):
-        """Set the temperature for the model."""
-        self.temperature = temperature
+    def set_effort(self, effort):
+        """Set how much the model thinks: "low" is fastest, then "medium" and "high"."""
+        self.effort = effort
 
     def set_max_tokens(self, max_tokens):
         """Set the maximum number of tokens for the model response."""
