@@ -1,7 +1,7 @@
-import os
 from anthropic import Client
-from dotenv import load_dotenv, find_dotenv
 import fitz
+
+from .env import load_api_keys
 
 # The Claude model used everywhere in the project. Change it here to switch.
 CLAUDE_MODEL = "claude-opus-5-6"
@@ -17,10 +17,7 @@ class ClaudeChat():
             systemprompt (str): The system prompt to set the context for the AI.
         """
         try:
-            load_dotenv(find_dotenv())
-
-            if os.getenv('ANTHROPIC_API_KEY') is None:
-                os.environ["ANTHROPIC_API_KEY"] = input("Please enter your API key: ")
+            load_api_keys()
 
             self.client = Client()
             self.model = model

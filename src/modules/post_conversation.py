@@ -1,8 +1,8 @@
 import os
-from dotenv import load_dotenv
 from joblib import load
 from pprint import pprint
 from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChat, ClaudeChatAssess
+from ..utils.env import load_api_keys
 from ..utils.humewrapper import HumeSentimentAnalyzer
 from ..modules import ConversationVerifier
 import time
@@ -18,7 +18,7 @@ class PostConversationProcessor:
         Args:
             timestamp (str): Timestamp of the interview.
         """
-        load_dotenv(os.path.join(os.path.dirname(os.getcwd()), ".env"))
+        load_api_keys()
         self.timestamp = timestamp
         self.pass_rate = str(pass_rate)
         self.directory = f'data/interviews/{timestamp}/'

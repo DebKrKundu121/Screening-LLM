@@ -4,8 +4,8 @@ import scipy.io.wavfile as wav
 import whisper
 from joblib import load, dump
 from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChatCV
+from ..utils.env import load_api_keys
 from ..utils.local_tts import LocalTTS, SAMPLE_RATE
-from dotenv import load_dotenv, find_dotenv
 import os
 import pyaudio
 import threading
@@ -23,7 +23,7 @@ class InterviewBot:
     """
     def __init__(self):
         """Initialize the InterviewBot with default settings and models."""
-        load_dotenv(os.path.join(os.path.dirname(os.getcwd()), ".env"))
+        load_api_keys()
 
         # Settings
         self.FS = 44100

@@ -1,5 +1,4 @@
 import os
-from dotenv import load_dotenv
 import fitz
 from langchain_community.vectorstores import Chroma
 from langchain.text_splitter import RecursiveCharacterTextSplitter
@@ -7,6 +6,7 @@ from langchain.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from operator import itemgetter
 from src.utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChat
+from src.utils.env import load_api_keys
 from src.utils.local_embeddings import LocalEmbeddings
 from src.utils.webscraper import WebScraper
 from langchain_core.runnables import RunnablePassthrough
@@ -27,17 +27,11 @@ def process_qa_pair(chat_log):
         Exception: For any other errors during processing.
     """
     try:
-        # Get the path to the immediate parent folder of the current working directory
-        parent_folder_path = os.path.dirname(os.getcwd())
-        # Construct the path to the .env file in the parent folder
-        dotenv_path = os.path.join(parent_folder_path, ".env")
-        # Load the .env file
-        load_dotenv(dotenv_path)
+        load_api_keys()
 
         # Set up LangSmith tracing
         os.environ['LANGCHAIN_TRACING_V2'] = 'true'
         os.environ['LANGCHAIN_ENDPOINT'] = 'https://api.smith.langchain.com'
-        os.environ['LANGCHAIN_API_KEY'] = os.getenv("LANGCHAIN_API_KEY")
 
 
         # Decomposition template

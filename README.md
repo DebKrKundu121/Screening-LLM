@@ -62,12 +62,8 @@ This Fully Automated Screening Interview & Performance Evaluation System offers 
 
 
 6. **Add your API keys**
-   - Create a file called `.env` in the project folder with these keys:
-     ```
-     ANTHROPIC_API_KEY=...
-     HUME_API_KEY=...
-     LANGCHAIN_API_KEY=...
-     ```
+   - Copy `.env.example`, name the copy `.env`, and add your keys to it. Keep it in the project folder, next to `main.py`.
+   - Never commit `.env`. Git already ignores it.
    - Claude is the only LLM provider. Speech-to-text (Whisper), text-to-speech (Kokoro) and the search embeddings run on your own computer and need no key. Their model files are downloaded on the first run (about 350 MB for the voice).
    - To use a different Claude model, change `CLAUDE_MODEL` in `src/utils/anthropicwrapper.py`.
 
