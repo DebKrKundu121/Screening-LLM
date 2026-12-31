@@ -17,25 +17,37 @@ This Fully Automated Screening Interview & Performance Evaluation System offers 
 
 ## Installation
 
-### On a Mac (Apple Silicon)
+### On a Mac (Apple Silicon) or Windows
 
-The project uses [uv](https://docs.astral.sh/uv/), which installs the right Python and the packages listed in `pyproject.toml` into a `.venv` folder. You do not need conda, ffmpeg or an NVIDIA card.
+The project uses [uv](https://docs.astral.sh/uv/), which installs the right Python and the packages listed in `pyproject.toml` into a `.venv` folder. You do not need conda. You do need [ffmpeg](https://ffmpeg.org/), a separate program that Whisper uses to open your recordings.
 
-1. Install uv, if you don't have it:
+1. Install uv and ffmpeg, if you don't have them.
+
+   On a Mac:
    ```bash
-   brew install uv
+   brew install uv ffmpeg
    ```
+   On Windows:
+   ```powershell
+   winget install --id=astral-sh.uv -e
+   winget install --id=Gyan.FFmpeg -e
+   ```
+   Then open a new terminal, so it can find them.
 2. Add your CV and API keys, as in steps 5 and 6 below.
 3. From the project folder, start an interview:
    ```bash
    uv run main.py
    ```
-   The first run downloads the packages and the speech models (about 2 GB). Later runs start in a few seconds.
-4. The first time you press **Speak**, macOS asks to let your terminal app use the microphone. Allow it, then start the program again. If you refused, turn it on in System Settings > Privacy & Security > Microphone. Without it, macOS records silence.
+   The first run downloads the packages and the speech models (about 2 GB on a Mac, and several GB on Windows). Later runs start in a few seconds.
+4. On a Mac, the first time you press **Speak**, macOS asks to let your terminal app use the microphone. Allow it, then start the program again. If you refused, turn it on in System Settings > Privacy & Security > Microphone. Without it, macOS records silence.
 
 Press **Speak**, say hello, then press **Stop** to send your answer. Do the same for each question. An interview makes paid calls to Claude and Hume.
 
-### On Windows with an NVIDIA card
+On Windows, speech-to-text uses an NVIDIA card if there is one (GTX 16 series, RTX or newer, with an up-to-date driver), and the main processor if not. The Windows setup has not been tested on a real PC yet.
+
+### The older Windows setup with conda
+
+This setup needs ffmpeg too. Install it as shown above.
 
 **Prerequisites:**
 

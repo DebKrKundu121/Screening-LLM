@@ -1,8 +1,7 @@
-import numpy as np
-import scipy.io.wavfile as wav
+import shutil
+
 import torch
 import whisper
-from scipy.signal import resample_poly
 
 
 def pick_device():
@@ -22,7 +21,18 @@ class LocalSTT:
 
         Args:
             model_name (str): The Whisper model size to use.
+
+        Raises:
+            RuntimeError: If ffmpeg is not installed.
         """
+        # Whisper starts the separate ffmpeg program to open each recording. Without it, Whisper's own
+        # error only appears after the first answer and looks as if the recording is missing.
+        if shutil.which("ffmpeg") is None:
+            raise RuntimeError(
+                "ffmpeg is not installed. On a Mac, run: brew install ffmpeg. "
+                "On Windows, run: winget install --id=Gyan.FFmpeg -e, then open a new terminal."
+            )
+
         self.device = pick_device()
         print(f"Loading Whisper on: {self.device}")
         self.model = whisper.load_model(model_name, device=self.device)
@@ -32,15 +42,10 @@ class LocalSTT:
         Turn a recording into text.
 
         Args:
-            file_path (str): Path to a 16-bit mono WAV file.
+            file_path (str): Path to the recording.
 
         Returns:
             str: What was said.
         """
-        # Whisper needs 16,000 samples per second. Given a file name it would call the separate
-        # ffmpeg program to convert it, so convert here instead and ffmpeg is not needed.
-        sample_rate, samples = wav.read(file_path)
-        samples = samples.astype(np.float32) / 32768
-        samples = resample_poly(samples, whisper.audio.SAMPLE_RATE, sample_rate).astype(np.float32)
         # Half-precision numbers (fp16) are only used on NVIDIA cards.
-        return self.model.transcribe(samples, language="en", fp16=self.device == "cuda")["text"]
+        return self.model.transcribe(file_path, language="en", fp16=self.device == "cuda")["text"]
