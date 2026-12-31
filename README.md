@@ -17,6 +17,26 @@ This Fully Automated Screening Interview & Performance Evaluation System offers 
 
 ## Installation
 
+### On a Mac (Apple Silicon)
+
+The project uses [uv](https://docs.astral.sh/uv/), which installs the right Python and the packages listed in `pyproject.toml` into a `.venv` folder. You do not need conda, ffmpeg or an NVIDIA card.
+
+1. Install uv, if you don't have it:
+   ```bash
+   brew install uv
+   ```
+2. Add your CV and API keys, as in steps 5 and 6 below.
+3. From the project folder, start an interview:
+   ```bash
+   uv run main.py
+   ```
+   The first run downloads the packages and the speech models (about 2 GB). Later runs start in a few seconds.
+4. The first time you press **Speak**, macOS asks to let your terminal app use the microphone. Allow it, then start the program again. If you refused, turn it on in System Settings > Privacy & Security > Microphone. Without it, macOS records silence.
+
+Press **Speak**, say hello, then press **Stop** to send your answer. Do the same for each question. An interview makes paid calls to Claude and Hume.
+
+### On Windows with an NVIDIA card
+
 **Prerequisites:**
 
 * **Miniconda or Anaconda:** You'll need to have either Miniconda (a minimal installer for conda) or Anaconda (a full distribution including conda and many popular packages) installed on your system.

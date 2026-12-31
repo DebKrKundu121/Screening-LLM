@@ -1,0 +1,43 @@
+[project]
+name = "interviewsystem"
+version = "0.1.0"
+description = "Voice screening interviews with an AI interviewer"
+requires-python = "==3.12.*"
+
+# Only the packages the code imports. uv works out everything they need in turn
+# and records the exact versions in uv.lock.
+dependencies = [
+    # Interview: microphone, speech-to-text, text-to-speech, transcript
+    "sounddevice==0.4.7",
+    "numpy==1.26.4",
+    "scipy==1.13.1",
+    "openai-whisper==20250625",
+    "kokoro-onnx==0.3.3",
+    "fpdf==1.7.2",
+    "joblib==1.4.2",
+    # Claude, the CV and the accuracy check
+    "langchain-anthropic==1.7.6",
+    "langchain-core==1.6.10",
+    "langchain-community==0.4.2",
+    "langchain-text-splitters==1.2.0",
+    "pymupdf==1.24.7",
+    "chromadb==0.5.5",
+    "beautifulsoup4==4.12.3",
+    "requests==2.34.2",
+    # Voice scores
+    "hume-audio-decisions==0.2.0",
+    # API keys
+    "python-dotenv==1.0.1",
+]
+
+[dependency-groups]
+# For evaluation_test.ipynb
+dev = ["ipykernel==6.29.5"]
+
+[tool.uv]
+# This is a program to run, not a library to install.
+package = false
+# Chroma's local embedding model breaks with tokenizers 1.0.
+constraint-dependencies = ["tokenizers<0.22"]
+# Always use uv's own Python, because Homebrew's has no tkinter (the windows).
+python-preference = "only-managed"

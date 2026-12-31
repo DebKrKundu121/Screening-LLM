@@ -29,5 +29,5 @@ def eval_candidate(timestamp, pass_rate):
 # Run the main.py file
 if __name__ == '__main__':
     """Run the main function"""
-    #main()
+    main()
     #eval_candidate(1725184560, 47)

@@ -1,20 +1,32 @@
 import sounddevice as sd
 import numpy as np
 import scipy.io.wavfile as wav
-import whisper
 from joblib import load, dump
 from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChatCV
 from ..utils.env import load_api_keys
+from ..utils.local_stt import LocalSTT
 from ..utils.local_tts import LocalTTS, SAMPLE_RATE
 import os
-import pyaudio
-import threading
+import queue
 import tkinter as tk
-from threading import Thread,Event
+from threading import Thread
 import time
 import re
 from fpdf import FPDF
 from tkinter import messagebox
+
+def prepare_window(root):
+    """
+    Keep a window readable on a Mac, and return the text color for its buttons.
+
+    The windows have fixed light backgrounds, so in Dark Mode the Mac's white text would not show.
+    Mac buttons also ignore their background color, so white button text would not show either.
+    """
+    if root.tk.call("tk", "windowingsystem") != "aqua":
+        return "white"
+    root.wm_attributes("-appearance", "aqua")  # "aqua" is the Mac's light look
+    return "black"
+
 
 class InterviewBot:
     """
@@ -40,7 +52,8 @@ class InterviewBot:
         self.human_audio_n = 0
 
         self.setup_directories()
-        self.settings_updated = Event()
+        self.ui_updates = queue.Queue()  # window changes requested by the interview thread
+        self.interview_error = None
         self.setup_models()
 
     def setup_directories(self):
@@ -57,10 +70,8 @@ class InterviewBot:
 
     def setup_models(self):
         """Initialize AI models and prompts for the interview process."""
-        #Run UI thread to update settings
-        ui_thread = Thread(target=self.create_ui_1)
-        ui_thread.start()
-        self.settings_updated.wait()
+        # Show the settings window and wait here until it closes. macOS only allows windows on the main thread.
+        self.create_ui_1()
         #Uncomment these lines if you want the to override the UI settings.
         self.job_role = "IT Support Engineer"
         self.candidate_skill = "Entry-Level"
@@ -133,7 +144,7 @@ class InterviewBot:
             print(f"cv_path = {cv_path}")
             self.chat_model = ClaudeChatCV(CLAUDE_MODEL, self.system_prompt, cv_path)
             self.chat_model.set_effort("low")  # keeps the pause before each question short
-            self.stt_model = whisper.load_model("medium", device="cuda")
+            self.stt_model = LocalSTT()
             self.tts_model = LocalTTS()
         except Exception as e:
             print(f"Error setting up models: {str(e)}")
@@ -144,29 +155,11 @@ class InterviewBot:
         
         Args:
             input_string (str): The text to be converted to speech."""
-        def _stream_tts():
-            try:
-                p = pyaudio.PyAudio()
-                stream = p.open(format=8,
-                                channels=1,
-                                rate=SAMPLE_RATE,
-                                output=True)
-                stream.write(self.tts_model.synthesize(input_string, self.SPEAKING_SPEED))
-            except Exception as e:
-                print(f"Error in TTS streaming: {str(e)}")
-                raise
-            finally:
-                if 'stream' in locals():
-                    stream.stop_stream()
-                    stream.close()
-                if 'p' in locals():
-                    p.terminate()
-                thread_done.set()
-
-        thread_done = threading.Event()
-        thread = threading.Thread(target=_stream_tts)
-        thread.start()
-        thread_done.wait()
+        try:
+            audio = np.frombuffer(self.tts_model.synthesize(input_string, self.SPEAKING_SPEED), dtype=np.int16)
+            sd.play(audio, SAMPLE_RATE, blocking=True)
+        except Exception as e:
+            print(f"Error in TTS streaming: {str(e)}")
 
     def record_speech(self):
         """Record audio input from the user.
@@ -183,7 +176,7 @@ class InterviewBot:
                         print("Warning: Input overflowed!")
                     audio_data = np.append(audio_data, chunk)
 
-                    if self.pause_loop:
+                    if self.pause_loop or self.end_loop:
                         break
             
             self.human_audio_n += 1
@@ -212,11 +205,20 @@ class InterviewBot:
                 messagebox.showerror("Error", "Please fill in all job details.")
                 return
 
-            root.destroy()  # Close the first UI window
-            self.settings_updated.set()  # Signal that settings have been updated
+            root.destroy()  # Close the window, which lets the program continue
+
+            print("Settings updated, continuing with execution...")
+            print(f"Job Role: {self.job_role}")
+            print(f"Candidate Skill: {self.candidate_skill}")
+            print(f"Role Description: {self.role_description}")
+            print(f"FS: {self.FS}")
+            print(f"CHUNK_SIZE: {self.CHUNK_SIZE}")
+            print(f"SPEAKING_SPEED: {self.SPEAKING_SPEED}")
+            print(f"PASS_PERCENTAGE: {self.PASS_PERCENTAGE}")
 
         root = tk.Tk()
         root.title("Job Details and Settings")
+        button_text = prepare_window(root)
         root.geometry("900x400") 
         root.configure(bg='#f0f0f0')
 
@@ -269,23 +271,10 @@ class InterviewBot:
 
         # Create the Save button in the new frame
         save_button = tk.Button(button_frame, text="Save", command=update_settings, 
-                                bg="blue", fg="white", font=("Arial", 12), width=10)
+                                bg="blue", fg=button_text, font=("Arial", 12), width=10)
         save_button.pack()
 
-        root.protocol("WM_DELETE_WINDOW", lambda: self.settings_updated.set())  # Handle window close
         root.mainloop()
-
-        # Continue with the rest of your code here
-        print("Settings updated, continuing with execution...")
-        print(f"Job Role: {self.job_role}")
-        print(f"Candidate Skill: {self.candidate_skill}")
-        print(f"Role Description: {self.role_description}")
-        print(f"FS: {self.FS}")
-        print(f"CHUNK_SIZE: {self.CHUNK_SIZE}")
-        print(f"SPEAKING_SPEED: {self.SPEAKING_SPEED}")
-        print(f"PASS_PERCENTAGE: {self.PASS_PERCENTAGE}")
-
-    # Add the rest of your program logic here
 
     def create_ui_2(self):
         """Create the second UI for controlling the interview process."""
@@ -297,10 +286,10 @@ class InterviewBot:
         def end_program():
             self.end_loop = True
             root.quit()
-            root.destroy()
 
         root = tk.Tk()
         root.title("Control Panel")
+        button_text = prepare_window(root)
         root.geometry("300x200")
         root.configure(bg='#f0f0f0')
 
@@ -308,29 +297,42 @@ class InterviewBot:
         frame.pack(expand=True, fill='both', padx=20, pady=20)
 
         self.pause_button = tk.Button(frame, text="Speak", command=toggle_pause, 
-                                bg="green", fg="white", font=("Arial", 12), 
+                                bg="green", fg=button_text, font=("Arial", 12), 
                                 width=10, height=2)
         self.pause_button.pack(pady=10)
 
         end_button = tk.Button(frame, text="End Program", command=end_program, 
-                            bg="gray", fg="white", font=("Arial", 12), 
+                            bg="gray", fg=button_text, font=("Arial", 12), 
                             width=10, height=2)
         end_button.pack(pady=10)
 
         root.protocol("WM_DELETE_WINDOW", end_program)
         
-        self.root = root
-        
-        self.root.mainloop()
+        def apply_ui_updates():
+            # Only this thread may touch the window, so it makes the changes the interview thread asks for.
+            while not self.ui_updates.empty():
+                self.ui_updates.get()()
+            root.after(100, apply_ui_updates)
 
-    
+        self.root = root
+        apply_ui_updates()
+        root.mainloop()
+        root.destroy()
+
     def run_interview(self):
-        """Execute the main interview loop."""
-        
-        ui_thread = Thread(target=self.create_ui_2)
-        ui_thread.start()
+        """Show the control panel while the interview runs on its own thread."""
         self.pause_loop = True
-        while True:
+        interview_thread = Thread(target=self.interview_loop)
+        interview_thread.start()
+        self.create_ui_2()
+        interview_thread.join()
+
+        if self.interview_error is not None:
+            raise self.interview_error
+
+    def interview_loop(self):
+        """Record each answer, send it to Claude and speak the reply, until the interview ends."""
+        while not self.end_loop:
             if not self.pause_loop:
                 try:
                     time.sleep(0.1)
@@ -341,39 +343,37 @@ class InterviewBot:
                         break
 
                     print("Converting speech to text...")
-                    self.root.after(0, lambda: self.pause_button.config(state="disabled"))
-                    text = self.stt_model.transcribe(self.audio_directory + wav_file, language="en")
-                    print("You said: ", text.get("text"))
+                    self.ui_updates.put(lambda: self.pause_button.config(state="disabled"))
+                    text = self.stt_model.transcribe(self.audio_directory + wav_file)
+                    print("You said: ", text)
 
                     if self.end_loop:
                         break
                     print("Chatting...")
-                    response = self.chat_model.chat_with_history_doc(text.get("text"))
+                    response = self.chat_model.chat_with_history_doc(text)
 
                     print("Chatbot: ", response)
 
                     print("Converting text to speech...")
                     
                     self.stream_tts(response)
-                    self.root.after(0, lambda: self.pause_button.config(state="normal"))
+                    self.ui_updates.put(lambda: self.pause_button.config(state="normal"))
                     # Check if the response contains the exit phrase
                     if "Thank you for your time" in response:
                         print("Interview ending...")
-                        self.root.after(0, lambda: self.pause_button.config(state="disabled"))
+                        self.ui_updates.put(lambda: self.pause_button.config(state="disabled"))
                         time.sleep(5)
                         self.end_loop = True
-                        self.root.after(0, self.root.quit)
+                        self.ui_updates.put(self.root.quit)
                         break  # Exit the interview loop
                 except Exception as e:
                     print(f"Error in interview loop : {str(e)}")
-                    raise
+                    self.interview_error = e  # run_interview raises it again on the main thread
+                    self.end_loop = True
+                    self.ui_updates.put(self.root.quit)
 
             else:
                 time.sleep(0.1)
-                if self.end_loop:
-                    break
-        
-        ui_thread.join()
 
     def save_conversation(self):
         """Save the interview conversation to a file and generate a PDF report."""
