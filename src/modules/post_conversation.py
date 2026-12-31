@@ -1,3 +1,4 @@
+import glob
 import os
 from joblib import load
 from pprint import pprint
@@ -5,7 +6,6 @@ from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChat, ClaudeChatAssess
 from ..utils.env import load_api_keys
 from ..utils.humewrapper import HumeSentimentAnalyzer
 from ..modules import ConversationVerifier
-import time
 import traceback
 import json
 
@@ -30,11 +30,7 @@ class PostConversationProcessor:
         try:
             self.sentiment_analyser = HumeSentimentAnalyzer(api_key=os.getenv("HUME_API_KEY"))
             
-            sentiment_system_prompt = """You are a skilled emotions analyst provided with a detailed breakdown of sentiment analysis scores from Hume.ai, for a single response in an interview to a question from the interviewer. The scores are split into 3 sections. All numbers are from 0 to 1, linearly scaling, with 1 being a very strong representation of the indicator in question.
-
-            First, Emotions. This contains several human emotions with a numerical value indicating the strength of the corresponding emotion.
-            Second, Sentiments. This contains a scale from 1 to 9, each containing a numerical value indicating the magnitude of the sentiment of the topic of the conversation. A negative topic such as murder will have a high value lower in the scale, such as 1 or 2, and a positive topic will have a high value from 0 to 1 higher in the scale such as 8 or 9.
-            Third, Toxicity. This contains several toxic representations such as hate, insult, etc, with a value from 0 to 1 for each representation identified in the audio.
+            sentiment_system_prompt = """You are a skilled emotions analyst provided with scores from Hume.ai, for a single response in an interview to a question from the interviewer. The scores describe how the candidate's voice sounded in the recording, not what they said. There is one score each for how confident, nervous, enthusiastic, calm and hesitant the candidate sounded. All numbers are from 0 to 1, linearly scaling, with 0 being not at all and 1 being extremely.
 
             Your job is to provide a concise detailed one sentence breakdown of how the individual was feeling for the particular scores provided. You must be highly objective as your job is to discern whether or not a candidate was exhibiting traits which would or would not be fitting for a successful interview. 
             Model your answer beginning with something along the lines of "For this particular response, the candidate..."""
@@ -84,7 +80,7 @@ class PostConversationProcessor:
 
     def process_sentiments(self,chatlog_chat):
         """
-        Process sentiments for each audio file in the chatlog.
+        Add a sentiment summary to each answer, from its recording.
 
         Args:
             chatlog_chat (list): The reformatted chatlog.
@@ -96,33 +92,18 @@ class PostConversationProcessor:
         print(f"Current working directory: {os.getcwd()}")
         print(f"Full audio directory path: {os.path.abspath(filepath)}")
 
-        files = [f for f in os.listdir(filepath) if os.path.isfile(os.path.join(filepath, f))]
-        
-        if len(chatlog_chat) < len(files):
-            files = files[:len(chatlog_chat)]
-
-        for f in files:
-            print(f"File found: {f}")
-
-        sentiments = []
-        
-        for count, file in enumerate(files, 1):
-            full_file_path = os.path.join(filepath, file)
-            print(f"Processing file: {full_file_path}")
-            
-            # Add a small delay and re-check file existence
-            time.sleep(0.1)
-            if not os.path.exists(full_file_path):
-                print(f"File not found (after delay): {full_file_path}")
+        # Recording 1 is the candidate's greeting, so the first answer is recording 2.
+        for number, chat in enumerate(chatlog_chat, 2):
+            recordings = glob.glob(os.path.join(filepath, f"audio_{number}_*.wav"))
+            if not recordings:
+                print(f"No recording {number} found in {filepath}")
                 continue
 
             try:
-                result = self.sentiment_analyser.analyze_audio(full_file_path)
-                sentiment_summary = self.sentiment_summariser.chat(str(result))
-                sentiments.append((result, sentiment_summary))
-                chatlog_chat[count-1]['sentiment'] = sentiment_summary
+                result = self.sentiment_analyser.analyze_audio(recordings[0])
+                chat['sentiment'] = self.sentiment_summariser.chat(str(result))
             except Exception as e:
-                print(f"Error processing file {full_file_path}: {str(e)}")
+                print(f"Error processing file {recordings[0]}: {str(e)}")
                 traceback.print_exc()
 
         self.chatlog_chat = chatlog_chat

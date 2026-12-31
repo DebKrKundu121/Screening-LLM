@@ -1,35 +1,25 @@
-from hume import HumeBatchClient
-from hume.models.config import LanguageConfig
-from collections import defaultdict
-import json
 import os
-from dotenv import load_dotenv
-from dataclasses import dataclass
-from typing import Optional
 
-from hume._common.config_base import ConfigBase
+from hume_audio_decisions import DecisionsClient, DecisionsRequest, Question_Score
 
-@dataclass
-class TranscriptionConfig(ConfigBase["TranscriptionConfig"]):
-    """Configuration for speech transcription.
+# What Hume is told about every recording.
+CONTEXT = "A job candidate answering one question in a phone screening interview. The candidate is the only speaker."
 
-    Args:
-        language (Optional[str]): By default, we use an automated language detection method for our
-            Speech Prosody, Language, and NER models. However, if you know what language is being spoken
-            in your media samples, you can specify it via its BCP-47 tag and potentially obtain more accurate results.
-            You can specify any of the following: `zh`, `da`, `nl`, `en`, `en-AU`,
-            `en-IN`, `en-NZ`, `en-GB`, `fr`, `fr-CA`, `de`, `hi`, `hi-Latn`, `id`, `it`, `ja`, `ko`, `no`,
-            `pl`, `pt`, `pt-BR`, `pt-PT`, `ru`, `es`, `es-419`, `sv`, `ta`, `tr`, or `uk`.
-        confidence_threshold (Optional[float]): By default it is set to 0.5, but we can modify set a value from 0 to 1.
-        This represents the confidence hume.Ai has on the answer.
-    """
+# The questions Hume answers about how the candidate's voice sounds.
+# Keep the same questions in the same order for every candidate, because changing them can change the scores.
+QUESTIONS = {
+    "confident": "How confident does the candidate sound?",
+    "nervous": "How nervous does the candidate sound?",
+    "enthusiastic": "How enthusiastic does the candidate sound?",
+    "calm": "How calm does the candidate sound?",
+    "hesitant": "How hesitant does the candidate sound?",
+}
+SCALE = ["Not at all", "2", "3", "4", "Extremely"]
 
-    language: Optional[str] = None
-    confidence_threshold: Optional[float] = None
 
 class HumeSentimentAnalyzer:
-    """Wrapper for Hume.ai sentiment analysis."""
-    def __init__(self, api_key=os.getenv("HUME_API_KEY")):
+    """Scores how a candidate's voice sounds, using Hume's Audio Decisions API."""
+    def __init__(self, api_key=None):
         """
         Initialize the HumeSentimentAnalyzer.
 
@@ -37,21 +27,25 @@ class HumeSentimentAnalyzer:
             api_key (str): API key for Hume.ai.
 
         Raises:
-            ValueError: If the API key is not provided or invalid.
+            ValueError: If the API key is not provided.
         """
         if not api_key:
             raise ValueError("API key is required")
-        self.client = HumeBatchClient(api_key)
+        self.client = DecisionsClient(api_key=api_key)
+        self.request = DecisionsRequest(
+            context=CONTEXT,
+            questions={name: Question_Score(instructions=question, criteria=SCALE) for name, question in QUESTIONS.items()}
+        )
 
     def analyze_audio(self, file_path):
         """
-        Asynchronously analyze audio file.
+        Score how the speaker in a recording sounds.
 
         Args:
-            file_path (str): Path to the audio file.
+            file_path (str): Path to a WAV file between 1 second and 5 minutes long.
 
         Returns:
-            dict: Analysis result from Hume.ai containing emotions, sentiments, and toxicity scores.
+            dict: A score for each question, from 0 (not at all) to 1 (extremely).
 
         Raises:
             FileNotFoundError: If the audio file does not exist.
@@ -59,81 +53,36 @@ class HumeSentimentAnalyzer:
         """
         try:
             print(f"Analyzing audio file: {file_path}")
-            print(f"File exists: {os.path.exists(file_path)}")
-
-            config = LanguageConfig(
-                granularity="conversational_turn",
-                sentiment={},
-                toxicity={}
-            )
-            transcription = TranscriptionConfig(confidence_threshold=0.3)
-            file_path = os.path.abspath(file_path)
-
-            job = self.client.submit_job(None, [config], files=[file_path], transcription_config = transcription)
-            print("Job submitted successfully")
-            job.await_complete()
-            print("Job completed")
-            predictions = job.get_predictions()
-            return self._process_predictions(predictions)
+            with open(file_path, "rb") as audio:
+                response = self.client.decisions.create(
+                    file=(os.path.basename(file_path), audio, "audio/wav"),
+                    request=self.request
+                )
+            # Hume returns the average level, counted from 0. Divide by the highest level to get 0 to 1.
+            highest_level = len(SCALE) - 1
+            return {name: round(response.answers[name].score / highest_level, 2) for name in QUESTIONS}
         except Exception as e:
             print(f"Error analyzing audio: {str(e)}")
             raise
-
-    def _process_predictions(self, predictions):
-        """
-        Process the predictions from Hume.ai.
-
-        Args:
-            predictions (list): Raw predictions from Hume.ai.
-
-        Returns:
-            dict: Processed analysis result containing emotions, sentiments, and toxicity scores.
-        """
-        print(predictions)
-        pred = predictions[0]['results']['predictions'][0]['models']['language']['grouped_predictions'][0]['predictions'][0]
-        result = {
-            'emotions': {emotion['name']: emotion['score'] for emotion in pred['emotions']},
-            'sentiments': {sentiment['name']: sentiment['score'] for sentiment in pred['sentiment']},
-            'toxicity': {toxicity['name']: toxicity['score'] for toxicity in pred['toxicity']}
-        }
-        return result
 
     def print_analysis(self, analysis):
         """
         Print the analysis results.
 
         Args:
-            analysis (dict): Processed analysis result containing emotions, sentiments, and toxicity scores.
+            analysis (dict): The scores returned by analyze_audio.
         """
-        print("Emotion Scores:")
-        for name, score in analysis['emotions'].items():
-            print(f"  {name}: {score}")
-
-        print("\nSentiment Scores:")
-        for name, score in analysis['sentiments'].items():
-            print(f"  {name}: {score}")
-
-        print("\nToxicity Scores:")
-        for name, score in analysis['toxicity'].items():
+        print("Voice Scores:")
+        for name, score in analysis.items():
             print(f"  {name}: {score}")
 
 
-# Example usage
+# Example usage, from the project folder:
+#   python -m src.utils.humewrapper data/interviews/1725184560/audio/audio_2_1725184560.wav
 if __name__ == "__main__":
-    
-    # Get the absolute path of the currently executing script
-    script_path = os.path.abspath(__file__)
-    print("Script Path : "+script_path)
-    # Get the directory containing the script
-    script_directory = os.path.dirname(script_path)
-    print("Script Directory : "+script_directory)
-    # Navigate one folder up
-    one_folder_up = os.path.dirname(script_directory)
-    # Construct the path to the .env file in the parent folder
-    parent_folder_path = os.path.dirname(os.getcwd())
-    dotenv_path = os.path.join(parent_folder_path, ".env")
-    # Load the .env file
-    load_dotenv(dotenv_path)
+    import sys
+    from src.utils.env import load_api_keys
+
+    load_api_keys()
     analyzer = HumeSentimentAnalyzer(os.getenv("HUME_API_KEY"))
-    result = analyzer.analyze_audio("D:/Kent/University Of Kent UK/Projects/Disso/Screening-LLM/data/interviews/1724694089/audio/audio_2_1724694089.wav")
-    analyzer.print_analysis(result)
+    analyzer.print_analysis(analyzer.analyze_audio(sys.argv[1]))
