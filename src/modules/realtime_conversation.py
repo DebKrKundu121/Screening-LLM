@@ -6,6 +6,7 @@ from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChatCV
 from ..utils.env import load_api_keys
 from ..utils.local_stt import LocalSTT
 from ..utils.local_tts import LocalTTS, SAMPLE_RATE
+import json
 import os
 import queue
 import tkinter as tk
@@ -384,6 +385,10 @@ class InterviewBot:
         except Exception as e:
             print(f"Error saving joblib file: {str(e)}")
             raise
+        # The final decision needs the job too, so keep the one this interview used.
+        job = {"role": self.job_role, "level": self.candidate_skill, "description": self.role_description}
+        with open(f"data/interviews/{self.unixtime}/job.json", "w", encoding="utf-8") as file:
+            json.dump(job, file, indent=4, ensure_ascii=False)
         try:    
             pdf = FPDF()
             pdf.add_page()

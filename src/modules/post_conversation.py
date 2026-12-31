@@ -23,7 +23,24 @@ class PostConversationProcessor:
         self.pass_rate = str(pass_rate)
         self.directory = f'data/interviews/{timestamp}/'
         self.chatlog = load(os.path.join(self.directory, "joblib/conversation.joblib"))
+        self.job_description = self.load_job_description()
         self.setup_models()
+
+    def load_job_description(self):
+        """
+        Read the job that was saved with the interview.
+
+        Returns:
+            str: The job, as text for Claude. Interviews from before the job was saved get a note saying so.
+        """
+        job_path = os.path.join(self.directory, "job.json")
+        if not os.path.exists(job_path):
+            print(f"No job description was saved with interview {self.timestamp}, so the decision is made without it.")
+            return "Not available for this interview. Do not guess the job's requirements, and say in your breakdown that the job description was missing."
+
+        with open(job_path, encoding="utf-8") as file:
+            job = json.load(file)
+        return f"Role: {job['role']}\nLevel: {job['level']}\n{job['description']}"
 
     def setup_models(self):
         """Set up the sentiment analyzer and AI models."""
@@ -45,7 +62,10 @@ class PostConversationProcessor:
             4. A summary of any factual inaccuracies the candidate may have made during discussions in the call
             5. A copt of the candidate's CV, which will be provided next.
 
-            You are to evaluate the candidate, primarily on the transcript, and use the additional information provided to identify any potential red-flags. Your response should include a detailed breakdown of why the candidate is chosen to continue onwards to further interviewing. You must end the breakdown with a simple one word response on a new line, "pass" or "fail"."""
+            You are to evaluate the candidate, primarily on the transcript, and use the additional information provided to identify any potential red-flags. Your response should include a detailed breakdown of why the candidate is chosen to continue onwards to further interviewing. You must end the breakdown with a simple one word response on a new line, "pass" or "fail".
+
+            The job description:
+            {self.job_description}"""
             
             cv_path = next((f for f in os.listdir("data/cvs") if "active" in f), None)
             if cv_path is None:
@@ -123,7 +143,7 @@ class PostConversationProcessor:
         ConversationVerifier.process_qa_pair(chatlog_chat)
         print("The Feedback JSON from the sentiment analyser and accuracy verifier: \n")
         pprint(chatlog_chat)
-        evaluation = self.candidate_evaluator.chat(str(chatlog_chat))
+        evaluation = self.candidate_evaluator.chat_with_history_doc(str(chatlog_chat))
         chatlog_file_path = f"data/interviews/{self.timestamp}/outcome/"
         # Save outcome to file for convinience
         if not os.path.exists(chatlog_file_path):
