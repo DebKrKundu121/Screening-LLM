@@ -41,7 +41,9 @@ The project uses [uv](https://docs.astral.sh/uv/), which installs the right Pyth
    The first run downloads the packages and the speech models (about 2 GB on a Mac, and several GB on Windows). Later runs start in a few seconds.
 4. On a Mac, the first time you press **Speak**, macOS asks to let your terminal app use the microphone. Allow it, then start the program again. If you refused, turn it on in System Settings > Privacy & Security > Microphone. Without it, macOS records silence.
 
-Press **Speak**, say hello, then press **Stop** to send your answer. Do the same for each question. An interview makes paid calls to Claude and Hume.
+The first window asks for the job advert. Paste it and press **Continue**. Claude Haiku fills in a short form from it (role, level, years and skills). Check the form, fix anything flagged, and press **Start interview**. The interview cannot start without a role and at least one must-have skill.
+
+Then press **Speak**, say hello, then press **Stop** to send your answer. Do the same for each question. An interview makes paid calls to Claude and Hume.
 
 On Windows, speech-to-text uses an NVIDIA card if there is one (GTX 16 series, RTX or newer, with an up-to-date driver), and the main processor if not. The Windows setup has not been tested on a real PC yet.
 
@@ -98,7 +100,7 @@ This setup needs ffmpeg too. Install it as shown above.
    - `LANGSMITH_API_KEY` is optional. LangSmith records the accuracy check so you can look at it later. Leave it empty to turn LangSmith off.
    - Never commit `.env`. Git already ignores it.
    - Claude is the only LLM provider, and it is called through LangChain. Speech-to-text (Whisper), text-to-speech (Kokoro) and the search embeddings run on your own computer and need no key. Their model files are downloaded on the first run (about 350 MB for the voice).
-   - To use a different Claude model, change `CLAUDE_MODEL` in `src/utils/anthropicwrapper.py`.
+   - To use a different Claude model, change `CLAUDE_MODEL` in `src/utils/anthropicwrapper.py`. `CLAUDE_SMALL_MODEL` is the cheaper one that reads the job advert.
 
 
 7. **Run the Main Script (or other scripts):**

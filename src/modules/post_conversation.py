@@ -6,6 +6,7 @@ from ..utils.anthropicwrapper import CLAUDE_MODEL, ClaudeChat, ClaudeChatAssess
 from ..utils.env import load_api_keys
 from ..utils.humewrapper import HumeSentimentAnalyzer
 from ..modules import ConversationVerifier
+from .job_details import describe_job
 import traceback
 import json
 
@@ -40,7 +41,7 @@ class PostConversationProcessor:
 
         with open(job_path, encoding="utf-8") as file:
             job = json.load(file)
-        return f"Role: {job['role']}\nLevel: {job['level']}\n{job['description']}"
+        return describe_job(job)
 
     def setup_models(self):
         """Set up the sentiment analyzer and AI models."""

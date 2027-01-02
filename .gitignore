@@ -167,3 +167,10 @@ text2voice/audio-outputs/desktop.ini
 
 # Voice model files, downloaded on first run
 /models/
+
+# Everything that is not code: CVs, interviews, notes and old experiments
+/data/
+/extras/
+/interviews/
+/plot/
+/visualisation/

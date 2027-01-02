@@ -14,7 +14,8 @@ from threading import Thread
 import time
 import re
 from fpdf import FPDF
-from tkinter import messagebox
+from .job_details import describe_job
+from .job_window import JobWindow
 
 def prepare_window(root):
     """
@@ -71,61 +72,17 @@ class InterviewBot:
 
     def setup_models(self):
         """Initialize AI models and prompts for the interview process."""
-        # Show the settings window and wait here until it closes. macOS only allows windows on the main thread.
+        # Show the job window and wait here until it closes. macOS only allows windows on the main thread.
         self.create_ui_1()
-        #Uncomment these lines if you want the to override the UI settings.
-        self.job_role = "IT Support Engineer"
-        self.candidate_skill = "Entry-Level"
-        self.role_description = """
-        Job description
-        Job Description
-
-        IT Support Engineer
-
-        Our Client is an established bank based in Central London.
-
-        They are looking to recruit an IT Support Analyst with at least 5 plus years hands-on expertise of working within IT Support and Infrastructure.
-
-        The following are list of skills required for the position:
-
-        · Microsoft Windows (all versions) experience to a high level (troubleshoot and effectively resolve issues by research/using knowledge bases in a confident way).
-
-        · Active Directory to a high level - security groups, administration/deployment, LDAP, ADSI.
-
-        · Citrix XenApps – Administration, Maintenance and Support of existing Citrix XenApps server farm
-
-        · Windows Server Environment 2012/2016 - design, deployment, maintenance and support.
-
-        · VM-Ware virtualisation environments.
-
-        · Backups (various and ability to use different applications).
-
-        · Networking - design/troubleshoot/installation (VLAN, routing, switching, TCP/IP and OSI)
-
-        · Router maintenance - wireless configuration, installation and setups.
-
-        · PowerShell to a competent level (backup/azure/EMC).
-
-        · VPN Administration and Deployment.
-
-        · DNS – administration of DNS internal and external.
-
-        The salary for this position with be circa £45K - £55K.
-
-        This is a hybrid position and you will be required to be in the office at least 3 days a week.
-
-        The position will be a 12 month full time contract – FTC initially.
-
-        Do send your CV to us in Word format along with your salary and availability.
-        """
+        job_role = self.job["role"]
 
         self.system_prompt = f"""
-        You are a skilled interviewer who is conducting an initial phone screening interview for a candidate for a {self.candidate_skill} {self.job_role} role to see if the candidate
-        is at minimum somewhat qualified for the role and worth the time to be fully interviewed. The role and company description is copypasted from the job posting as 
-        follows: {self.role_description}. Parse through it to extract any information you feel is relevant.
-        Your job is to begin a friendly discussion with the candidate, and ask questions relevant to the {self.job_role} role, which may or may not be based on the interviewee's CV,
+        You are a skilled interviewer who is conducting an initial phone screening interview for a candidate for the {job_role} role to see if the candidate
+        is at minimum somewhat qualified for the role and worth the time to be fully interviewed. Base your questions on the job details at the end of these instructions,
+        and above all on the must-have skills.
+        Your job is to begin a friendly discussion with the candidate, and ask questions relevant to the {job_role} role, which may or may not be based on the interviewee's CV,
         which you have access to. Be sure to stick to this topic even if the candidate tries to steer the conversation elsewhere. If the candidate has other experience on his CV, you
-        can ask about it, but keep it within the context of the {self.job_role} role.
+        can ask about it, but keep it within the context of the {job_role} role.
         After the candidate responds to each of your questions, you should not summarise or provide feedback on their responses.
         THIS POINT IS KEY! You should not summarise or provide feedback on their responses. You must keep your responses short and concise without reiterating what is good about 
         the candidate's response or experience when they reply.
@@ -136,6 +93,9 @@ class InterviewBot:
         this will be evaluated later.
         The candidate will begin the interview by greeting you. You are to greet them back, and begin the interview.
         For this specific run, keep the interview to a maximum of 3 questions. Please end the interview with the phrase 'Thank you for your time'.
+
+        The job details:
+        {describe_job(self.job)}
         """
         try:
             cv_path = next((f for f in os.listdir("data/cvs") if "active" in f), None)
@@ -190,92 +150,11 @@ class InterviewBot:
             return None
     
     def create_ui_1(self):
-        """Create the first UI for job details and interview settings."""
-        def update_settings():
-            # Get values from input fields
-            self.FS = int(fs_entry.get())
-            self.CHUNK_SIZE = int(chunk_size_entry.get())
-            self.SPEAKING_SPEED = float(speaking_speed_entry.get())
-            self.PASS_PERCENTAGE = float(pass_percentage_entry.get())
-            self.job_role = job_role_entry.get()
-            self.candidate_skill = candidate_skill_entry.get()
-            self.role_description = role_description_text.get("1.0", tk.END).strip()
-
-            # Basic input validation
-            if not all([self.job_role, self.candidate_skill, self.role_description]):
-                messagebox.showerror("Error", "Please fill in all job details.")
-                return
-
-            root.destroy()  # Close the window, which lets the program continue
-
-            print("Settings updated, continuing with execution...")
-            print(f"Job Role: {self.job_role}")
-            print(f"Candidate Skill: {self.candidate_skill}")
-            print(f"Role Description: {self.role_description}")
-            print(f"FS: {self.FS}")
-            print(f"CHUNK_SIZE: {self.CHUNK_SIZE}")
-            print(f"SPEAKING_SPEED: {self.SPEAKING_SPEED}")
-            print(f"PASS_PERCENTAGE: {self.PASS_PERCENTAGE}")
-
+        """Show the window where the job advert is pasted and checked, and keep the confirmed job."""
         root = tk.Tk()
-        root.title("Job Details and Settings")
-        button_text = prepare_window(root)
-        root.geometry("900x400") 
-        root.configure(bg='#f0f0f0')
-
-        # Job Details Tile
-        job_frame = tk.LabelFrame(root, text="Job Details", bg='#e0e0e0', padx=10, pady=10)
-        job_frame.grid(row=0, column=0, padx=10, pady=10, sticky="nsew")
-
-        tk.Label(job_frame, text="Job Role:", bg='#e0e0e0').grid(row=0, column=0, sticky='e', pady=5)
-        job_role_entry = tk.Entry(job_frame, width=30)
-        job_role_entry.grid(row=0, column=1, sticky='w', pady=5)
-
-        tk.Label(job_frame, text="Candidate Skill:", bg='#e0e0e0').grid(row=1, column=0, sticky='e', pady=5)
-        candidate_skill_entry = tk.Entry(job_frame, width=30)
-        candidate_skill_entry.grid(row=1, column=1, sticky='w', pady=5)
-
-        tk.Label(job_frame, text="Role Description:", bg='#e0e0e0').grid(row=2, column=0, sticky='ne', pady=5)
-        role_description_text = tk.Text(job_frame, width=60, height=10)
-        role_description_text.grid(row=2, column=1, sticky='w', pady=5)
-
-        # Settings Tile
-        settings_frame = tk.LabelFrame(root, text="Interview Settings", bg='#e0e0e0', padx=10, pady=10)
-        settings_frame.grid(row=0, column=1, padx=10, pady=10, sticky="nsew")
-
-        settings = [
-            ("Pass %", self.PASS_PERCENTAGE),
-            ("Sampling Frequency", self.FS),
-            ("Chunk Size", self.CHUNK_SIZE),
-            ("Speaking Speed", self.SPEAKING_SPEED)
-        ]
-
-        entries = []
-        for i, (text, value) in enumerate(settings):
-            tk.Label(settings_frame, text=text, bg='#e0e0e0').grid(row=i, column=0, sticky='e', pady=5)
-            entry = tk.Entry(settings_frame, width=10)
-            entry.insert(0, str(value))
-            entry.grid(row=i, column=1, sticky='w', pady=5)
-            entries.append(entry)
-
-        pass_percentage_entry, fs_entry, chunk_size_entry, speaking_speed_entry = entries
-
-        # Configure grid weights
-        root.grid_columnconfigure(0, weight=1)
-        root.grid_columnconfigure(1, weight=1)
-        root.grid_rowconfigure(0, weight=1)
-        root.grid_rowconfigure(1, weight=1)  # Add this line for the new row
-
-        # Create a new frame for the Save button
-        button_frame = tk.Frame(root, bg='#f0f0f0')
-        button_frame.grid(row=1, column=0, columnspan=2, pady=10)
-
-        # Create the Save button in the new frame
-        save_button = tk.Button(button_frame, text="Save", command=update_settings, 
-                                bg="blue", fg=button_text, font=("Arial", 12), width=10)
-        save_button.pack()
-
-        root.mainloop()
+        self.job = JobWindow(root, prepare_window(root)).run()
+        if self.job is None:
+            raise RuntimeError("The job window was closed before the job was confirmed.")
 
     def create_ui_2(self):
         """Create the second UI for controlling the interview process."""
@@ -386,9 +265,8 @@ class InterviewBot:
             print(f"Error saving joblib file: {str(e)}")
             raise
         # The final decision needs the job too, so keep the one this interview used.
-        job = {"role": self.job_role, "level": self.candidate_skill, "description": self.role_description}
         with open(f"data/interviews/{self.unixtime}/job.json", "w", encoding="utf-8") as file:
-            json.dump(job, file, indent=4, ensure_ascii=False)
+            json.dump(self.job, file, indent=4, ensure_ascii=False)
         try:    
             pdf = FPDF()
             pdf.add_page()

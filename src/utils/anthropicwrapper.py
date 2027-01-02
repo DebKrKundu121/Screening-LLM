@@ -3,8 +3,10 @@ from langchain_anthropic import ChatAnthropic
 
 from .env import load_api_keys
 
-# The Claude model used everywhere in the project. Change it here to switch.
+# The Claude model used for the interview and the decision. Change it here to switch.
 CLAUDE_MODEL = "claude-opus-5-6"
+# A smaller, cheaper model for simple jobs, such as filling in a form from a job advert.
+CLAUDE_SMALL_MODEL = "claude-haiku-5-5"
 
 def create_claude(model=CLAUDE_MODEL, effort="medium", max_tokens=16000):
     """
